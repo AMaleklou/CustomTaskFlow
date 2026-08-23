@@ -17,6 +17,32 @@ namespace CustomTaskFlow.Api.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "8.0.8");
 
+            modelBuilder.Entity("CustomTaskFlow.Api.Models.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshToken");
+                });
+
             modelBuilder.Entity("CustomTaskFlow.Api.Models.TaskItem", b =>
                 {
                     b.Property<int>("Id")
@@ -78,6 +104,17 @@ namespace CustomTaskFlow.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("CustomTaskFlow.Api.Models.RefreshToken", b =>
+                {
+                    b.HasOne("CustomTaskFlow.Api.Models.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("CustomTaskFlow.Api.Models.TaskItem", b =>
                 {
                     b.HasOne("CustomTaskFlow.Api.Models.User", "User")
@@ -91,6 +128,8 @@ namespace CustomTaskFlow.Api.Migrations
 
             modelBuilder.Entity("CustomTaskFlow.Api.Models.User", b =>
                 {
+                    b.Navigation("RefreshTokens");
+
                     b.Navigation("Tasks");
                 });
 #pragma warning restore 612, 618

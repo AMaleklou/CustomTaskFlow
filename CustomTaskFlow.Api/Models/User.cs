@@ -11,5 +11,6 @@ namespace CustomTaskFlow.Api.Models
         public DateTime CreatedAt { get; set; }
         public ICollection<TaskItem> Tasks { get; set; } = new List<TaskItem>();
         public UserRole Role { get; set; } = UserRole.User;
+        public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
     }
 }
