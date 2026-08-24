@@ -13,12 +13,21 @@ namespace CustomTaskFlow.Api.Services
         private readonly IUserRepository _userRepository;
         private readonly IMapper _mapper;
         private readonly IJwtService _jwtService;
+        private readonly IRefreshTokenService _refreshTokenService;
+        private readonly IRefreshTokenRepository _refreshTokenRepository;
 
-        public UserService(IUserRepository userRepository,IMapper mapper,IJwtService jwtService) 
+        public UserService(
+            IUserRepository userRepository,
+            IMapper mapper,
+            IJwtService jwtService,
+            IRefreshTokenService refreshTokenService,
+            IRefreshTokenRepository refreshTokenRepository) 
         { 
           _userRepository = userRepository;
             _mapper = mapper;
             _jwtService = jwtService;
+            _refreshTokenService = refreshTokenService;
+            _refreshTokenRepository = refreshTokenRepository;
         }
 
         public async Task<ApiResponse<PagedResult<UserResponseDto>>> GetAllAsync(int pageNumber, int pageSize, string? search)
@@ -55,11 +64,27 @@ namespace CustomTaskFlow.Api.Services
             }
 
             var token = _jwtService.GenerateToken(user);
+
+            var refreshToken = _refreshTokenService.GenerateRefreshToken();
+
+            var refreshTokenHash = _refreshTokenService.HashRefreshToken(refreshToken);
+
+            var refreshTokenEntity = new RefreshToken
+            {
+                UserId = user.Id,
+                TokenHash = refreshTokenHash,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow.AddDays(7)
+            };
+            await _refreshTokenRepository.CreateAsync(refreshTokenEntity);
+            await _refreshTokenRepository.SaveChangesAsync();
+
             var result = new LoginResponseDto
             {
                 Token = token,
                 UserEmail = user.Email,
-                UserName = user.UserName
+                UserName = user.UserName,
+                RefreshToken = refreshToken,
             };
 
             return ApiResponse<LoginResponseDto>.SuccessResponse(result, "Login successful");

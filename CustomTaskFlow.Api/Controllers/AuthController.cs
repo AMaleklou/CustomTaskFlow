@@ -9,10 +9,15 @@ namespace CustomTaskFlow.Api.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IUserService _userService;
+        private readonly IRefreshTokenService _refreshTokenService;
 
-        public AuthController(IUserService userService) 
+        public AuthController(
+            IUserService userService,
+            IRefreshTokenService refreshTokenService
+            ) 
         { 
           _userService = userService;
+            _refreshTokenService = refreshTokenService;
         }
 
         [HttpPost("register")]
@@ -36,6 +41,26 @@ namespace CustomTaskFlow.Api.Controllers
                 return BadRequest(response);
             }
             return Ok(response);
+        }
+
+        [HttpPost("refresh")]
+        public async Task<IActionResult> Refresh([FromBody] RefreshTokenDto dto)
+        {
+            var response = await _refreshTokenService.RefreshAsync(dto.RefreshToken);
+            if (response == null)
+            {
+                return Unauthorized(new
+                {
+                    success = false,
+                    message = "Invalid or expired refresh token"
+                });
+            }
+            return Ok(new
+            {
+                success = true,
+                message = "Token refreshed successfully",
+                data = response
+            });
         }
     }
 }
