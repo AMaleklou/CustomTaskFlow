@@ -79,13 +79,13 @@ namespace CustomTaskFlow.Api.Services
 
         public async Task<ApiResponse<TaskResponseDto>> GetByIdAsync(int userId,int id)
         {
-            var RepoTask = await _taskRepository.GetByIdAsync(userId,id);
-            if (RepoTask == null)
+            var task = await _taskRepository.GetByIdAsync(userId,id);
+            if (task == null)
             {
                 return ApiResponse<TaskResponseDto>.ErrorResponse(["Task not found"], "Task not found");
             }
-            var task = _mapper.Map<TaskResponseDto>(RepoTask);                        
-            return ApiResponse<TaskResponseDto>.SuccessResponse(task, "Task fetched successfully");
+            var result = _mapper.Map<TaskResponseDto>(task);                        
+            return ApiResponse<TaskResponseDto>.SuccessResponse(result, "Task fetched successfully");
         }
 
         public async Task<ApiResponse<TaskResponseDto>> UpdateAsync(int userId, int id, UpdateTaskDto dto)

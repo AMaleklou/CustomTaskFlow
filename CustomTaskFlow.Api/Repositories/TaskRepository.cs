@@ -26,7 +26,7 @@ namespace CustomTaskFlow.Api.Repositories
         {
             var taskQuery =  _appDbContext.Tasks.AsNoTracking();
 
-            taskQuery =  taskQuery.Where(q => !q.IsDeleted && q.Id == userId);
+            taskQuery =  taskQuery.Where(q => !q.IsDeleted && q.UserId == userId);
             if (isCompleted.HasValue)
             {
                 taskQuery =  taskQuery.Where(t => t.IsCompleted == isCompleted.Value);
