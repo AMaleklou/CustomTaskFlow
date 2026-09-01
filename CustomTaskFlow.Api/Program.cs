@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.OpenApi.Models;
+using CustomTaskFlow.Api.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -118,6 +119,8 @@ builder.Services
     });
 
 
+
+
 //Services Registration
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
@@ -126,6 +129,9 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IRefreshTokenService,RefreshTokenService>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddSingleton<IPermissionProvider, PermissionProvider>();
+
+
 
 //Inject Automapper
 
@@ -135,6 +141,17 @@ builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 //بالایی رو کامنت کردیم و به جای هر باز ادد کردن فقط این یک خط رو مینویسیم خود سیستم شناسایی میکند
 builder.Services.AddAutoMapper(typeof(Program));
 
+
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("UsersUpdate", policy =>
+    {
+        policy.RequireClaim(
+            "permission",
+            Permissions.UsersUpdate);
+    });
+});
 
 var app = builder.Build();
 

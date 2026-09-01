@@ -30,6 +30,7 @@ namespace CustomTaskFlow.Api.Controllers
         }
 
         [HttpPut("{userId}/role")]
+        [Authorize(Policy = "UsersUpdate")]
         public async Task<IActionResult> UpdateUserRole([FromRoute] int userId,[FromBody] UpdateUserRoleDto dto)
         {
             var response = await _userService.UpdateRoleAsync(userId, dto);
