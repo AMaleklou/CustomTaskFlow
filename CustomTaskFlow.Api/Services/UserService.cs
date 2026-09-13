@@ -5,6 +5,7 @@ using CustomTaskFlow.Api.Models;
 using System.Threading.Tasks;
 using AutoMapper;
 using CustomTaskFlow.Api.Enums;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CustomTaskFlow.Api.Services
 {
@@ -15,19 +16,23 @@ namespace CustomTaskFlow.Api.Services
         private readonly IJwtService _jwtService;
         private readonly IRefreshTokenService _refreshTokenService;
         private readonly IRefreshTokenRepository _refreshTokenRepository;
+        private readonly IMemoryCache _memoryCache;
 
         public UserService(
             IUserRepository userRepository,
             IMapper mapper,
             IJwtService jwtService,
             IRefreshTokenService refreshTokenService,
-            IRefreshTokenRepository refreshTokenRepository) 
+            IRefreshTokenRepository refreshTokenRepository,
+            IMemoryCache memoryCache          
+            ) 
         { 
           _userRepository = userRepository;
             _mapper = mapper;
             _jwtService = jwtService;
             _refreshTokenService = refreshTokenService;
             _refreshTokenRepository = refreshTokenRepository;
+            _memoryCache = memoryCache;
         }
 
         public async Task<ApiResponse<PagedResult<UserResponseDto>>> GetAllAsync(int pageNumber, int pageSize, string? search)
@@ -42,6 +47,15 @@ namespace CustomTaskFlow.Api.Services
                 return ApiResponse<PagedResult<UserResponseDto>>.ErrorResponse([$"Invalid page size {pageSize}"], "Invalid PageSize");
             }
 
+            var keyVer = GetCurrentUserCacheVersion("users:version");
+            var cacheKey = $"user:v{keyVer}:p{pageNumber}:s{pageSize}:q={search}";
+            
+            if (_memoryCache.TryGetValue(cacheKey,out PagedResult<UserResponseDto>? cachedResult))
+            {
+                return ApiResponse<PagedResult<UserResponseDto>>
+                       .SuccessResponse(cachedResult, "Users fetched from cache");
+            }
+
             var userQuery = await _userRepository.GetAllAsync(pageNumber, pageSize, search);
             var result = new PagedResult<UserResponseDto>
             {
@@ -51,8 +65,15 @@ namespace CustomTaskFlow.Api.Services
                 TotalCount = userQuery.TotalCount,
                 TotalPages = userQuery.TotalPages,
             };
-            return ApiResponse<PagedResult<UserResponseDto>>.SuccessResponse(result, "All Users fetched successfully");
 
+            var cacheOptions = new MemoryCacheEntryOptions
+            {
+                SlidingExpiration = TimeSpan.FromMinutes(15),
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
+            };
+            _memoryCache.Set(cacheKey, result, cacheOptions);
+
+            return ApiResponse<PagedResult<UserResponseDto>>.SuccessResponse(result, "All Users fetched successfully");
         }
 
         public async Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginDto dto)
@@ -112,6 +133,9 @@ namespace CustomTaskFlow.Api.Services
                 CreatedAt = DateTime.UtcNow
             };
             var addedUser = await _userRepository.CreateAsync(user);
+           
+            IncrementUserCacheVersion("users:version");
+
             var result = _mapper.Map<UserResponseDto>(addedUser);
             return ApiResponse<UserResponseDto>.SuccessResponse(result, "user created successfully");
         }
@@ -137,9 +161,33 @@ namespace CustomTaskFlow.Api.Services
             user.Role = newRole;
 
             await _userRepository.SaveChangesAsync();
+            IncrementUserCacheVersion("users:version");
+
             var response = _mapper.Map<UserResponseDto>(user);
             return ApiResponse<UserResponseDto>.SuccessResponse(response, "User Role updated successfully");
 
+        }
+
+        protected int GetCurrentUserCacheVersion(string key)
+        {
+            if (_memoryCache.TryGetValue(key, out int version))
+            {
+                return version;
+            }
+            _memoryCache.Set(key, 1);
+            return 1;
+        }
+
+        protected void IncrementUserCacheVersion (string key)
+        {
+            if (_memoryCache.TryGetValue(key, out int version))
+            {
+                 _memoryCache.Set(key, (version + 1));
+            }
+            else
+            {
+                _memoryCache.Set(key, 1);
+            }
         }
     }
 }

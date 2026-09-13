@@ -141,6 +141,8 @@ builder.Services.AddSingleton<IPermissionProvider, PermissionProvider>();
 //بالایی رو کامنت کردیم و به جای هر باز ادد کردن فقط این یک خط رو مینویسیم خود سیستم شناسایی میکند
 builder.Services.AddAutoMapper(typeof(Program));
 
+builder.Services.AddMemoryCache();
+
 
 
 builder.Services.AddAuthorization(options =>
