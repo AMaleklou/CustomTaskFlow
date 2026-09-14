@@ -2,10 +2,10 @@
 using CustomTaskFlow.Api.DTOs;
 using CustomTaskFlow.Api.Repositories;
 using CustomTaskFlow.Api.Models;
-using System.Threading.Tasks;
 using AutoMapper;
 using CustomTaskFlow.Api.Enums;
 using Microsoft.Extensions.Caching.Memory;
+using CustomTaskFlow.Api.Caching;
 
 namespace CustomTaskFlow.Api.Services
 {
@@ -16,7 +16,8 @@ namespace CustomTaskFlow.Api.Services
         private readonly IJwtService _jwtService;
         private readonly IRefreshTokenService _refreshTokenService;
         private readonly IRefreshTokenRepository _refreshTokenRepository;
-        private readonly IMemoryCache _memoryCache;
+        private readonly ICacheService _cacheService;
+
 
         public UserService(
             IUserRepository userRepository,
@@ -24,7 +25,7 @@ namespace CustomTaskFlow.Api.Services
             IJwtService jwtService,
             IRefreshTokenService refreshTokenService,
             IRefreshTokenRepository refreshTokenRepository,
-            IMemoryCache memoryCache          
+            ICacheService cacheService
             ) 
         { 
           _userRepository = userRepository;
@@ -32,7 +33,7 @@ namespace CustomTaskFlow.Api.Services
             _jwtService = jwtService;
             _refreshTokenService = refreshTokenService;
             _refreshTokenRepository = refreshTokenRepository;
-            _memoryCache = memoryCache;
+            _cacheService = cacheService;
         }
 
         public async Task<ApiResponse<PagedResult<UserResponseDto>>> GetAllAsync(int pageNumber, int pageSize, string? search)
@@ -46,34 +47,32 @@ namespace CustomTaskFlow.Api.Services
             {
                 return ApiResponse<PagedResult<UserResponseDto>>.ErrorResponse([$"Invalid page size {pageSize}"], "Invalid PageSize");
             }
-
-            var keyVer = GetCurrentUserCacheVersion("users:version");
-            var cacheKey = $"user:v{keyVer}:p{pageNumber}:s{pageSize}:q={search}";
             
-            if (_memoryCache.TryGetValue(cacheKey,out PagedResult<UserResponseDto>? cachedResult))
-            {
-                return ApiResponse<PagedResult<UserResponseDto>>
-                       .SuccessResponse(cachedResult, "Users fetched from cache");
-            }
-
-            var userQuery = await _userRepository.GetAllAsync(pageNumber, pageSize, search);
-            var result = new PagedResult<UserResponseDto>
-            {
-                Items = _mapper.Map<List<UserResponseDto>>(userQuery.Items),
-                PageNumber = userQuery.PageNumber,
-                PageSize = userQuery.PageSize,
-                TotalCount = userQuery.TotalCount,
-                TotalPages = userQuery.TotalPages,
-            };
-
+            var keyVer = GetCurrentUserCacheVersion("users:version");
+            var cacheKey = $"user:v{keyVer}:p{pageNumber}:s{pageSize}:q={search}";                    
             var cacheOptions = new MemoryCacheEntryOptions
             {
                 SlidingExpiration = TimeSpan.FromMinutes(15),
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
             };
-            _memoryCache.Set(cacheKey, result, cacheOptions);
 
-            return ApiResponse<PagedResult<UserResponseDto>>.SuccessResponse(result, "All Users fetched successfully");
+            var result = await _cacheService.GetOrCreateAsync<PagedResult<UserResponseDto>>(cacheKey
+                , async() =>
+                {
+                    var userQuery = await  _userRepository.GetAllAsync(pageNumber, pageSize, search);
+                    var dbResult = new PagedResult<UserResponseDto>
+                    {
+                        Items = _mapper.Map<List<UserResponseDto>>(userQuery.Items),
+                        PageNumber = userQuery.PageNumber,
+                        PageSize = userQuery.PageSize,
+                        TotalCount = userQuery.TotalCount,
+                        TotalPages = userQuery.TotalPages,
+                    };
+                    return dbResult;
+                }
+             , cacheOptions
+            );
+            return ApiResponse<PagedResult<UserResponseDto>>.SuccessResponse(result,"All Users fetched successfully");
         }
 
         public async Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginDto dto)
@@ -170,24 +169,26 @@ namespace CustomTaskFlow.Api.Services
 
         protected int GetCurrentUserCacheVersion(string key)
         {
-            if (_memoryCache.TryGetValue(key, out int version))
+            var version = _cacheService.Get<int>(key);
+            if (version == 0)
             {
-                return version;
+                _cacheService.Set(key, 1, new MemoryCacheEntryOptions());
+                return 1;
             }
-            _memoryCache.Set(key, 1);
-            return 1;
+            return version;
         }
 
         protected void IncrementUserCacheVersion (string key)
         {
-            if (_memoryCache.TryGetValue(key, out int version))
+            var version = _cacheService.Get<int>(key);
+
+            if (version == 0)
             {
-                 _memoryCache.Set(key, (version + 1));
+                _cacheService.Set(key,1,new MemoryCacheEntryOptions());
+                return;
             }
-            else
-            {
-                _memoryCache.Set(key, 1);
-            }
+            _cacheService.Set(key,version + 1,new MemoryCacheEntryOptions());
         }
+
     }
 }
